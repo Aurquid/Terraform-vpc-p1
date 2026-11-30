@@ -11,13 +11,8 @@ resource "aws_security_group" "alb_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  egress {
-    description = "Allow outbound to EC2"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  # Egress is defined below in aws_security_group_rule.alb_to_ec2
+  # (separate resource avoids a cycle between alb_sg and ec2_sg)
 
   tags = {
     Name = "alb-sg"
@@ -38,7 +33,7 @@ resource "aws_security_group" "ec2_sg" {
   }
 
   egress {
-    description = "Allow outbound responses"
+    description = "Allow outbound for patching and SSM through the NAT gateway"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -48,4 +43,15 @@ resource "aws_security_group" "ec2_sg" {
   tags = {
     Name = "ec2-sg"
   }
+}
+
+# ALB can only send traffic to the EC2 instances on port 80 (least privilege)
+resource "aws_security_group_rule" "alb_to_ec2" {
+  type                     = "egress"
+  description              = "Allow ALB to reach EC2 on port 80 only"
+  from_port                = 80
+  to_port                  = 80
+  protocol                 = "tcp"
+  security_group_id        = aws_security_group.alb_sg.id
+  source_security_group_id = aws_security_group.ec2_sg.id
 }
